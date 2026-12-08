@@ -1,0 +1,77 @@
+/* Brand colours: blue, dark blue, black and white. Semantic tokens below switch with the theme. */
+:root {
+  --navy: #0a1f44;
+  --navy-2: #12306a;
+  --blue: #2563eb;
+  --blue-light: #7aa5ff;
+  --black: #0b0f19;
+  --white: #ffffff;
+}
+
+/* Light theme (default) */
+:root, :root[data-theme='light'] {
+  color-scheme: light;
+  --page: #eaf1fe;
+  --surface: #ffffff;
+  --soft: #eaf1fe;
+  --ink: #0b0f19;
+  --heading: #0a1f44;
+  --link: #2563eb;
+  --muted: #4a5a7a;
+  --line: #d9e4f8;
+  --track-over: #d6dbe6;
+  --series-sms: #2563eb;
+  --series-wa: #0a1f44;
+  --glow: rgba(37, 99, 235, .12);
+  --shadow: 0 1px 2px rgba(10, 31, 68, .06), 0 8px 24px -12px rgba(10, 31, 68, .25);
+}
+
+/* Dark theme */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --page: #060b18;
+  --surface: #0e1830;
+  --soft: #16254a;
+  --ink: #e8eefc;
+  --heading: #e8eefc;
+  --link: #7aa5ff;
+  --muted: #93a4c8;
+  --line: #1f3059;
+  --track-over: #2a3658;
+  --series-sms: #5b8def;
+  --series-wa: #c4d6ff;
+  --glow: rgba(37, 99, 235, .22);
+  --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 10px 28px -12px rgba(0, 0, 0, .7);
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background:
+    radial-gradient(900px 400px at 85% -100px, var(--glow), transparent 70%),
+    var(--page);
+  color: var(--ink);
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  transition: background-color .2s, color .2s;
+}
+
+/* Print / Save as PDF: always light, controls hidden, cards kept whole. */
+@media print {
+  @page { size: A4 landscape; margin: 10mm; }
+  :root[data-theme='dark'] {
+    color-scheme: light;
+    --page: #eaf1fe; --surface: #ffffff; --soft: #eaf1fe; --ink: #0b0f19; --heading: #0a1f44;
+    --link: #2563eb; --muted: #4a5a7a; --line: #d9e4f8; --track-over: #d6dbe6;
+    --series-sms: #2563eb; --series-wa: #0a1f44; --glow: transparent;
+  }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { background: var(--page); }
+  .no-print, app-controls, app-day-drawer, app-theme-toggle, footer { display: none !important; }
+  app-summary-cards, app-daily-chart, app-tenant-breakdown, app-package-usage,
+  app-failure-reasons, app-recent-messages { break-inside: avoid; box-shadow: none !important; border: 1px solid var(--line); }
+  .print-only { display: block !important; }
+}
+.print-only { display: none; }

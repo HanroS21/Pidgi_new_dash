@@ -1,0 +1,47 @@
+<header>
+  <div class="bar">
+    <div class="top">
+      <div class="brand">
+        <img src="favicon.svg" alt="" width="44" height="44" />
+        <div>
+          <h1>Pidgi <span>dashboard</span></h1>
+          <p>Messaging performance across partners and tenants</p>
+        </div>
+      </div>
+      <div class="user">
+        <app-theme-toggle />
+        <span class="who">{{ auth.username() }}</span>
+        <button type="button" (click)="auth.logout()">Sign out</button>
+      </div>
+    </div>
+    <app-controls />
+  </div>
+</header>
+
+<main>
+  <div class="scope">
+    <h2>{{ store.partnerName() }}@if (tenantName) { <span class="sep">/</span> <span class="tenant">{{ tenantName }}</span> }</h2>
+    <div class="scope-right">
+      <span class="badge">{{ store.period().label }}</span>
+      <button type="button" class="pdf no-print" (click)="print()" title="Print or save the dashboard as a PDF">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>
+        Export PDF
+      </button>
+    </div>
+  </div>
+  <p class="print-only meta">Channel: {{ channelLabel }} · Printed {{ today }}</p>
+
+  <app-summary-cards />
+
+  <div class="grid">
+    <app-daily-chart />
+    <app-tenant-breakdown />
+    <app-package-usage />
+    <app-failure-reasons />
+    <app-recent-messages />
+  </div>
+</main>
+
+<footer>Pidgi · 1–23 November 2026</footer>
+
+<app-day-drawer />

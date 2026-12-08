@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "pidgi-dashboard",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--prefix", "pidgi-dashboard", "start"],
+      "port": 4200
+    }
+  ]
+}
