@@ -2,9 +2,12 @@ import { Component, computed, inject } from '@angular/core';
 import { DashboardStore } from '../core/dashboard.store';
 import { downloadCsv } from '../core/export';
 import { deliveryRate, formatCount, formatRate } from '../core/format';
+import { LoadState } from '../core/load-state';
+import { valueOr } from '../core/resource';
 
 const CARD = `
-  :host { display: block; background: var(--surface); border-radius: 16px; box-shadow: var(--shadow); padding: 1.3rem 1.5rem; overflow-x: auto; }
+  :host { display: block; background: var(--surface); border-radius: 16px; box-shadow: var(--shadow); padding: 1.3rem 1.5rem; }
+  :host(.busy) .body { opacity: .55; transition: opacity .2s; }
   h2 { margin: 0 0 .9rem; font-size: 1.05rem; color: var(--heading); display: flex; align-items: center; gap: .5rem; }
   h2::before { content: ''; width: 4px; height: 1.05rem; border-radius: 4px; background: var(--blue); }
   .export {
@@ -14,6 +17,9 @@ const CARD = `
   }
   .export:hover { filter: brightness(.95); }
   .export:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+  /* A scrollable region has to be reachable by keyboard, or its hidden columns can't be read. */
+  .scroll { overflow-x: auto; border-radius: 8px; }
+  .scroll:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
   table { width: 100%; border-collapse: collapse; font-size: .9rem; }
   th { text-align: left; padding: .5rem .6rem; color: var(--muted); font-weight: 700; font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; border-bottom: 2px solid var(--heading); }
   td { padding: .65rem .6rem; border-bottom: 1px solid var(--line); }
@@ -30,35 +36,45 @@ const DOWNLOAD_ICON = `<svg viewBox="0 0 24 24" width="13" height="13" fill="non
 
 @Component({
   selector: 'app-tenant-breakdown',
+  imports: [LoadState],
+  host: { '[class.busy]': 'store.breakdownRes.isLoading()', '[attr.aria-busy]': 'store.breakdownRes.isLoading()' },
   template: `
     <h2>Tenant breakdown
-      <button type="button" class="export no-print" (click)="exportCsv()" title="Download as CSV">${DOWNLOAD_ICON} CSV</button>
+      @if (store.breakdownRes.hasValue()) {
+        <button type="button" class="export no-print" (click)="exportCsv()" title="Download as CSV">${DOWNLOAD_ICON} CSV</button>
+      }
     </h2>
-    <table>
-      <thead><tr><th>Tenant</th><th class="n">SMS sent</th><th class="n">WhatsApp sent</th><th class="n">Delivery rate</th></tr></thead>
-      <tbody>
-        @for (r of rows(); track r.id) {
-          <tr>
-            <td class="strong">{{ r.name }}</td><td class="n">{{ r.sms }}</td><td class="n">{{ r.wa }}</td>
-            <td class="n"><span class="rate">{{ r.rate }}</span></td>
-          </tr>
-        }
-      </tbody>
-    </table>
+    @if (!store.breakdownRes.hasValue()) {
+      <app-load-state [res]="store.breakdownRes" label="tenant breakdown" />
+    } @else {
+      <div class="body scroll" tabindex="0" role="region" aria-label="Tenant breakdown table">
+        <table>
+          <thead><tr><th>Tenant</th><th class="n">SMS sent</th><th class="n">WhatsApp sent</th><th class="n">Delivery rate</th></tr></thead>
+          <tbody>
+            @for (r of rows(); track r.id) {
+              <tr>
+                <td class="strong">{{ r.name }}</td><td class="n">{{ r.sms }}</td><td class="n">{{ r.wa }}</td>
+                <td class="n"><span class="rate">{{ r.rate }}</span></td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
   `,
   styles: [CARD, `.rate { background: var(--soft); color: var(--link); font-weight: 700; padding: .15rem .55rem; border-radius: 999px; }`],
 })
 export class TenantBreakdown {
-  private readonly store = inject(DashboardStore);
+  protected readonly store = inject(DashboardStore);
   protected readonly rows = computed(() =>
-    (this.store.breakdownRes.value() ?? []).map((r) => ({
+    valueOr(this.store.breakdownRes, []).map((r) => ({
       id: r.id, name: r.name, sms: formatCount(r.smsSent), wa: formatCount(r.whatsappSent),
       rate: formatRate(deliveryRate(r.delivered, r.sent)),
     })),
   );
 
   protected exportCsv(): void {
-    const data = this.store.breakdownRes.value() ?? [];
+    const data = valueOr(this.store.breakdownRes, []);
     downloadCsv(this.store.exportName('tenant-breakdown'), [
       ['Pidgi tenant breakdown'],
       ...this.store.exportMeta(),
@@ -71,22 +87,30 @@ export class TenantBreakdown {
 
 @Component({
   selector: 'app-package-usage',
+  imports: [LoadState],
+  host: { '[class.busy]': 'store.usageRes.isLoading()', '[attr.aria-busy]': 'store.usageRes.isLoading()' },
   template: `
     <h2>Package usage
-      <button type="button" class="export no-print" (click)="exportCsv()" title="Download as CSV">${DOWNLOAD_ICON} CSV</button>
-    </h2>
-    <ul>
-      @for (r of rows(); track r.id) {
-        <li [class.over]="r.over">
-          <div class="top">
-            <span class="strong">{{ r.name }}</span>
-            <span class="pct">{{ r.pct }}@if (r.over) { <em>over limit</em> }</span>
-          </div>
-          <div class="track"><div class="fill" [style.width.%]="r.width"></div></div>
-          <div class="sub"><span>{{ r.pkg }}</span><span>{{ r.used }} / {{ r.limit }}</span></div>
-        </li>
+      @if (store.usageRes.hasValue()) {
+        <button type="button" class="export no-print" (click)="exportCsv()" title="Download as CSV">${DOWNLOAD_ICON} CSV</button>
       }
-    </ul>
+    </h2>
+    @if (!store.usageRes.hasValue()) {
+      <app-load-state [res]="store.usageRes" label="package usage" />
+    } @else {
+      <ul class="body">
+        @for (r of rows(); track r.id) {
+          <li [class.over]="r.over">
+            <div class="top">
+              <span class="strong">{{ r.name }}</span>
+              <span class="pct">{{ r.pct }}@if (r.over) { <em>over limit</em> }</span>
+            </div>
+            <div class="track"><div class="fill" [style.width.%]="r.width"></div></div>
+            <div class="sub"><span>{{ r.pkg }}</span><span>{{ r.used }} / {{ r.limit }}</span></div>
+          </li>
+        }
+      </ul>
+    }
   `,
   styles: [CARD, `
     ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 1.1rem; }
@@ -100,9 +124,9 @@ export class TenantBreakdown {
   `],
 })
 export class PackageUsage {
-  private readonly store = inject(DashboardStore);
+  protected readonly store = inject(DashboardStore);
   protected readonly rows = computed(() =>
-    (this.store.usageRes.value() ?? []).map((r) => {
+    valueOr(this.store.usageRes, []).map((r) => {
       const pct = r.packageLimit ? Math.round((r.used / r.packageLimit) * 1000) / 10 : 0;
       return {
         id: r.id, name: r.name, pkg: r.packageName, used: formatCount(r.used), limit: formatCount(r.packageLimit),
@@ -113,7 +137,7 @@ export class PackageUsage {
   );
 
   protected exportCsv(): void {
-    const data = this.store.usageRes.value() ?? [];
+    const data = valueOr(this.store.usageRes, []);
     downloadCsv(this.store.exportName('package-usage'), [
       ['Pidgi package usage'],
       ...this.store.exportMeta(),
@@ -131,18 +155,24 @@ export class PackageUsage {
 
 @Component({
   selector: 'app-failure-reasons',
+  imports: [LoadState],
+  host: { '[class.busy]': 'store.failuresRes.isLoading()', '[attr.aria-busy]': 'store.failuresRes.isLoading()' },
   template: `
     <h2>Top failure reasons</h2>
-    <ol>
-      @for (r of rows(); track r.label) {
-        <li>
-          <div class="top"><span>{{ r.label }}</span><b>{{ r.count }}</b></div>
-          <div class="track"><div class="fill" [style.width.%]="r.width"></div></div>
-        </li>
-      } @empty {
-        <li class="empty">No failures in view.</li>
-      }
-    </ol>
+    @if (!store.failuresRes.hasValue()) {
+      <app-load-state [res]="store.failuresRes" label="failure reasons" />
+    } @else {
+      <ol class="body">
+        @for (r of rows(); track r.label) {
+          <li>
+            <div class="top"><span>{{ r.label }}</span><b>{{ r.count }}</b></div>
+            <div class="track"><div class="fill" [style.width.%]="r.width"></div></div>
+          </li>
+        } @empty {
+          <li class="empty">No failures in view.</li>
+        }
+      </ol>
+    }
   `,
   styles: [CARD, `
     ol { list-style: none; margin: 0; padding: 0; display: grid; gap: .95rem; }
@@ -152,9 +182,9 @@ export class PackageUsage {
   `],
 })
 export class FailureReasons {
-  private readonly store = inject(DashboardStore);
+  protected readonly store = inject(DashboardStore);
   protected readonly rows = computed(() => {
-    const data = this.store.failuresRes.value() ?? [];
+    const data = valueOr(this.store.failuresRes, []);
     const max = Math.max(1, ...data.map((r) => r.count));
     return data.map((r) => ({ label: r.label, count: formatCount(r.count), width: (r.count / max) * 100 }));
   });
@@ -162,26 +192,34 @@ export class FailureReasons {
 
 @Component({
   selector: 'app-recent-messages',
+  imports: [LoadState],
+  host: { '[class.busy]': 'store.messagesRes.isLoading()', '[attr.aria-busy]': 'store.messagesRes.isLoading()' },
   template: `
     <h2>Recent messages</h2>
-    <table>
-      <thead><tr><th>Time</th><th>Tenant</th><th>Channel</th><th>Template</th><th>Recipient</th><th>Status</th><th>Parts / encoding</th></tr></thead>
-      <tbody>
-        @for (m of rows(); track m.id) {
-          <tr>
-            <td class="time">{{ m.sentAt }}</td>
-            <td class="strong">{{ m.tenant }}</td>
-            <td><span class="ch" [class.wa]="m.channel === 'whatsapp'">{{ m.channel === 'sms' ? 'SMS' : 'WhatsApp' }}</span></td>
-            <td>{{ m.template }}</td>
-            <td class="mono">{{ m.recipient }}</td>
-            <td><span class="pill" [class.good]="m.good">{{ m.status }}</span></td>
-            <td>{{ m.channel === 'sms' ? m.parts + ' · ' + m.encoding : '' }}</td>
-          </tr>
-        } @empty {
-          <tr><td colspan="7" class="empty">No matching messages.</td></tr>
-        }
-      </tbody>
-    </table>
+    @if (!store.messagesRes.hasValue()) {
+      <app-load-state [res]="store.messagesRes" label="recent messages" />
+    } @else {
+      <div class="body scroll" tabindex="0" role="region" aria-label="Recent messages table">
+        <table>
+          <thead><tr><th>Time</th><th>Tenant</th><th>Channel</th><th>Template</th><th>Recipient</th><th>Status</th><th>Parts / encoding</th></tr></thead>
+          <tbody>
+            @for (m of rows(); track m.id) {
+              <tr>
+                <td class="time">{{ m.sentAt }}</td>
+                <td class="strong">{{ m.tenant }}</td>
+                <td><span class="ch" [class.wa]="m.channel === 'whatsapp'">{{ m.channel === 'sms' ? 'SMS' : 'WhatsApp' }}</span></td>
+                <td>{{ m.template }}</td>
+                <td class="mono">{{ m.recipient }}</td>
+                <td><span class="pill" [class.good]="m.good">{{ m.status }}</span></td>
+                <td>{{ m.channel === 'sms' ? m.parts + ' · ' + m.encoding : '' }}</td>
+              </tr>
+            } @empty {
+              <tr><td colspan="7" class="empty">No matching messages.</td></tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
   `,
   styles: [CARD, `
     :host { grid-column: 1 / -1; }
@@ -195,9 +233,9 @@ export class FailureReasons {
   `],
 })
 export class RecentMessages {
-  private readonly store = inject(DashboardStore);
+  protected readonly store = inject(DashboardStore);
   protected readonly rows = computed(() =>
-    (this.store.messagesRes.value() ?? []).map((m) => ({
+    valueOr(this.store.messagesRes, []).map((m) => ({
       ...m, sentAt: m.sentAt.slice(0, 16),
       good: m.status === 'DELIVERED' || m.status === 'SEEN',
     })),

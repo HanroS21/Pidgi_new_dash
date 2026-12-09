@@ -5,6 +5,7 @@ import { DashboardStore } from '../core/dashboard.store';
 import { ThemeToggle } from '../core/theme-toggle';
 import { DailyChart } from '../widgets/daily-chart';
 import { DayDrawer } from '../widgets/day-drawer';
+import { OverageChart } from '../widgets/overage-chart';
 import { SummaryCards } from '../widgets/summary-cards';
 import { FailureReasons, PackageUsage, RecentMessages, TenantBreakdown } from '../widgets/tables';
 
@@ -12,7 +13,7 @@ import { FailureReasons, PackageUsage, RecentMessages, TenantBreakdown } from '.
   selector: 'app-dashboard',
   imports: [
     Controls, ThemeToggle, SummaryCards, DailyChart, DayDrawer,
-    TenantBreakdown, PackageUsage, FailureReasons, RecentMessages,
+    TenantBreakdown, PackageUsage, OverageChart, FailureReasons, RecentMessages,
   ],
   templateUrl: './dashboard.html',
   styleUrl: './dashboard.css',

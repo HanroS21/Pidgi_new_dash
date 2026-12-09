@@ -2,7 +2,9 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { ThemeToggle } from '../core/theme-toggle';
-import { AuthService } from './auth.service';
+import { AuthService, NOTICE_KEY } from './auth.service';
+
+const valueOf = (e: Event) => (e.target as HTMLInputElement).value;
 
 @Component({
   selector: 'app-login',
@@ -27,19 +29,22 @@ import { AuthService } from './auth.service';
         <h2>Welcome back</h2>
         <p class="lead">Sign in to view the dashboard.</p>
 
+        @if (notice()) {
+          <div class="notice" role="status">{{ notice() }}</div>
+        }
         @if (error()) {
           <div class="error" role="alert">{{ error() }}</div>
         }
 
         <label for="user">Username</label>
         <input id="user" name="username" autocomplete="username" autofocus
-               [value]="username()" (input)="username.set($any($event.target).value)" />
+               [value]="username()" (input)="username.set(valueOf($event))" />
 
         <label for="pass">Password</label>
         <div class="pw">
           <input id="pass" name="password" autocomplete="current-password"
                  [type]="show() ? 'text' : 'password'"
-                 [value]="password()" (input)="password.set($any($event.target).value)" />
+                 [value]="password()" (input)="password.set(valueOf($event))" />
           <button type="button" class="eye" (click)="show.set(!show())" [attr.aria-pressed]="show()">
             {{ show() ? 'Hide' : 'Show' }}
           </button>
@@ -103,6 +108,7 @@ import { AuthService } from './auth.service';
     .go:disabled { opacity: .65; cursor: progress; }
     .go:focus-visible, .eye:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
 
+    .notice { margin-bottom: .5rem; padding: .7rem .9rem; border-radius: 10px; font-size: .9rem; font-weight: 600; color: var(--heading); background: var(--soft); border-left: 4px solid var(--blue); }
     .error { margin-bottom: .5rem; padding: .7rem .9rem; border-radius: 10px; font-size: .9rem; font-weight: 600; color: var(--white); background: var(--black); border-left: 4px solid var(--blue); }
 
     @media (max-width: 860px) {
@@ -123,6 +129,19 @@ export class Login {
   protected readonly show = signal(false);
   protected readonly busy = signal(false);
   protected readonly error = signal('');
+  protected readonly valueOf = valueOf;
+  /** Why the person landed here, e.g. their session ran out. Shown once. */
+  protected readonly notice = signal(this.takeNotice());
+
+  private takeNotice(): string {
+    try {
+      const n = sessionStorage.getItem(NOTICE_KEY);
+      sessionStorage.removeItem(NOTICE_KEY);
+      return n === 'expired' ? 'Your session expired. Sign in again to continue.' : '';
+    } catch {
+      return '';
+    }
+  }
 
   protected submit(event: Event): void {
     event.preventDefault();

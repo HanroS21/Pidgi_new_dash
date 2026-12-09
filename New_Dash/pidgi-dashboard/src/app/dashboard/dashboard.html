@@ -18,6 +18,15 @@
   </div>
 </header>
 
+@if (auth.expired()) {
+  <div class="expired" role="alert">
+    <div class="wrap">
+      <span><b>Your session has expired.</b> The figures below may be out of date.</span>
+      <button type="button" (click)="auth.signInAgain()">Sign in again</button>
+    </div>
+  </div>
+}
+
 <main>
   <div class="scope">
     <h2>{{ store.partnerName() }}@if (tenantName) { <span class="sep">/</span> <span class="tenant">{{ tenantName }}</span> }</h2>
@@ -37,6 +46,7 @@
     <app-daily-chart />
     <app-tenant-breakdown />
     <app-package-usage />
+    <app-overage-chart />
     <app-failure-reasons />
     <app-recent-messages />
   </div>

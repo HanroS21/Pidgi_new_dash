@@ -8,7 +8,19 @@ if (!PASSWORD) {
   console.error('DASH_PASSWORD is not set. Copy api/.env.example to api/.env and fill it in.');
   process.exit(1);
 }
-const SECRET = process.env.DASH_SECRET || crypto.randomBytes(32).toString('hex');
+// The secret signs login tokens. It must be fixed: if it changed on every start, each restart would
+// silently sign everyone out. So there is no fallback: no secret, no server.
+const SECRET = process.env.DASH_SECRET;
+if (!SECRET || SECRET.length < 32) {
+  console.error(
+    [
+      'DASH_SECRET is missing or too short (it needs 32 or more characters).',
+      'Set it in api/.env. To make one, run:',
+      `  node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`,
+    ].join('\n'),
+  );
+  process.exit(1);
+}
 const TTL_MS = 8 * 60 * 60 * 1000;
 
 // Compare via scrypt hashes so timing doesn't reveal the password length or content.
@@ -64,4 +76,4 @@ function requireAuth(req, res, next) {
   next();
 }
 
-module.exports = { loginHandler, requireAuth };
+module.exports = { loginHandler, requireAuth, issue, verify };

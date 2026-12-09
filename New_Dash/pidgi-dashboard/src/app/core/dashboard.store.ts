@@ -1,9 +1,10 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { rxResource, toSignal } from '@angular/core/rxjs-interop';
+import { rxResource } from '@angular/core/rxjs-interop';
 import { ApiService, Filters } from './api.service';
 import { DATA_START, addDays, daysBetween, formatRange } from './dates';
 import { Cell } from './export';
 import { Channel, PERIODS } from './models';
+import { valueOr } from './resource';
 
 export interface PreviousWindow {
   from: string;
@@ -23,14 +24,15 @@ export class DashboardStore {
   readonly channel = signal<Channel>('all');
   readonly periodId = signal(PERIODS[0].id);
 
-  readonly partners = toSignal(this.api.partners(), { initialValue: [] });
+  readonly partnersRes = rxResource({ stream: () => this.api.partners() });
+  readonly partners = computed(() => valueOr(this.partnersRes, []));
 
-  private readonly tenantsRes = rxResource({
+  readonly tenantsRes = rxResource({
     params: () => this.partnerId(),
     stream: ({ params }) => this.api.tenants(params),
   });
   /** Only the selected partner's tenants. */
-  readonly tenants = computed(() => this.tenantsRes.value() ?? []);
+  readonly tenants = computed(() => valueOr(this.tenantsRes, []));
 
   readonly partnerName = computed(
     () => this.partners().find((p) => p.id === this.partnerId())?.name ?? '',
@@ -64,6 +66,7 @@ export class DashboardStore {
   readonly dailyRes = rxResource({ params: () => this.filters(), stream: ({ params }) => this.api.daily(params) });
   readonly breakdownRes = rxResource({ params: () => this.filters(), stream: ({ params }) => this.api.breakdown(params) });
   readonly usageRes = rxResource({ params: () => this.filters(), stream: ({ params }) => this.api.usage(params) });
+  readonly overageRes = rxResource({ params: () => this.filters(), stream: ({ params }) => this.api.overage(params) });
   readonly failuresRes = rxResource({ params: () => this.filters(), stream: ({ params }) => this.api.failures(params) });
   readonly messagesRes = rxResource({ params: () => this.filters(), stream: ({ params }) => this.api.messages(params) });
 
@@ -122,6 +125,16 @@ export class DashboardStore {
   }
 
   // ---- Export --------------------------------------------------------------------------------
+
+  /** Retries every request that failed, so one click recovers the whole page after an outage. */
+  retryFailed(): void {
+    const all = [
+      this.partnersRes, this.tenantsRes, this.summaryRes, this.previousSummaryRes, this.dailyRes, this.breakdownRes,
+      this.usageRes, this.overageRes, this.failuresRes, this.messagesRes,
+      this.daySummaryRes, this.dayBreakdownRes, this.dayFailuresRes,
+    ];
+    for (const r of all) if (r.error()) r.reload();
+  }
 
   /** Context lines put at the top of every CSV so a file explains itself. */
   readonly exportMeta = computed<Cell[][]>(() => {

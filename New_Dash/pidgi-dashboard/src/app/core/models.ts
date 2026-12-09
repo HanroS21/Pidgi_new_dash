@@ -48,3 +48,26 @@ export interface MessageRow {
   id: string; sentAt: string; tenant: string; channel: 'sms' | 'whatsapp'; template: string;
   recipient: string; status: string; parts: number | null; encoding: string | null;
 }
+
+export interface OverageTenant {
+  id: string;
+  name: string;
+  packageName: string;
+  packageCounts: 'sms_parts' | 'whatsapp_sent';
+  limit: number;
+  used: number;
+  overBy: number;
+  /** Percent over the limit (negative when under). */
+  overPct: number;
+  usedPct: number;
+  crossedOn: string | null;
+}
+export interface OverageTop extends OverageTenant {
+  over: boolean;
+  /** Running total of package usage, one point per day. */
+  series: { date: string; cumulative: number }[];
+}
+export interface Overage {
+  top: OverageTop | null;
+  tenants: OverageTenant[];
+}

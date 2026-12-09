@@ -7,7 +7,7 @@ import { AuthService } from './auth.service';
 
 const isLogin = (url: string) => url === `${API}/login`;
 
-/** Adds the bearer token to API calls and signs out when the API says 401. */
+/** Adds the bearer token to API calls. A 401 marks the session expired so widgets can say so. */
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const auth = inject(AuthService);
   const token = auth.token;
@@ -17,7 +17,7 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
       : req;
   return next(outgoing).pipe(
     catchError((err) => {
-      if (err.status === 401 && !isLogin(req.url)) auth.logout();
+      if (err.status === 401 && !isLogin(req.url)) auth.markExpired();
       return throwError(() => err);
     }),
   );

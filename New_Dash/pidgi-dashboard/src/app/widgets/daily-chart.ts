@@ -1,14 +1,21 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, ElementRef, computed, inject } from '@angular/core';
 import { DashboardStore } from '../core/dashboard.store';
 import { daysBetween, formatLongDay } from '../core/dates';
 import { formatCount } from '../core/format';
+import { LoadState } from '../core/load-state';
+import { valueOr } from '../core/resource';
 
 const W = 640, H = 240, L = 48, R = 12, T = 12, B = 28;
 
 @Component({
   selector: 'app-daily-chart',
+  imports: [LoadState],
+  host: { '[class.busy]': 'store.dailyRes.isLoading()', '[attr.aria-busy]': 'store.dailyRes.isLoading()' },
   template: `
     <h2>Daily messages sent <small>Click a day for details</small></h2>
+    @if (!store.dailyRes.hasValue()) {
+      <app-load-state [res]="store.dailyRes" label="daily chart" />
+    } @else {
     <svg [attr.viewBox]="'0 0 ' + w + ' ' + h" role="group" aria-label="Daily sent by channel">
       <defs>
         @for (s of series(); track s.key) {
@@ -42,7 +49,9 @@ const W = 640, H = 240, L = 48, R = 12, T = 12, B = 28;
       @for (c of columns(); track c.date) {
         <rect class="hit" [class.on]="c.date === store.activeDay()" [attr.x]="c.x" [attr.y]="top" [attr.width]="c.w" [attr.height]="h - top - bottom"
               tabindex="0" role="button" [attr.aria-label]="c.aria"
-              (click)="pick(c.date)" (keydown.enter)="pick(c.date)" (keydown.space)="pick(c.date); $event.preventDefault()">
+              (click)="pick(c.date)" (keydown.enter)="pick(c.date)" (keydown.space)="pick(c.date); $event.preventDefault()"
+              (keydown.arrowright)="move($event, 1)" (keydown.arrowleft)="move($event, -1)"
+              (keydown.home)="move($event, -99)" (keydown.end)="move($event, 99)">
           <title>{{ c.tip }}</title>
         </rect>
       }
@@ -52,11 +61,13 @@ const W = 640, H = 240, L = 48, R = 12, T = 12, B = 28;
         <span><i [style.background]="s.color"></i>{{ s.name }}</span>
       }
     </p>
+    }
   `,
   styles: `
     :host { display: block; background: var(--surface); border-radius: 16px; box-shadow: var(--shadow); padding: 1.3rem 1.5rem; grid-column: 1 / -1; }
     h2 { margin: 0 0 .75rem; font-size: 1.05rem; color: var(--heading); display: flex; align-items: baseline; gap: .75rem; flex-wrap: wrap; }
     h2 small { font-size: .78rem; font-weight: 500; color: var(--muted); }
+    :host(.busy) svg { opacity: .55; transition: opacity .2s; }
     svg { width: 100%; height: auto; }
     .grid { stroke: var(--line); }
     .axis { fill: var(--muted); }
@@ -80,7 +91,7 @@ export class DailyChart {
 
   private readonly data = computed(() => {
     const map = new Map<string, number>();
-    for (const p of this.store.dailyRes.value() ?? []) map.set(`${p.channel}|${p.date}`, p.sent);
+    for (const p of valueOr(this.store.dailyRes, [])) map.set(`${p.channel}|${p.date}`, p.sent);
     const ch = this.store.channel();
     const defs = [
       { key: 'sms', name: 'SMS', color: 'var(--series-sms)' },
@@ -140,6 +151,17 @@ export class DailyChart {
     const i = d ? this.days().indexOf(d) : -1;
     return i >= 0 ? this.x(i) : null;
   });
+
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+
+  /** Arrow keys, Home and End move focus between days (Tab also reaches every day). */
+  protected move(e: Event, by: number): void {
+    e.preventDefault();
+    const days = Array.from(this.host.nativeElement.querySelectorAll<SVGElement>('rect.hit'));
+    const at = days.indexOf(e.target as SVGElement);
+    const next = Math.min(days.length - 1, Math.max(0, at + by));
+    days[next]?.focus();
+  }
 
   protected pick(day: string): void {
     this.store.selectedDay.set(this.store.activeDay() === day ? null : day);

@@ -1,6 +1,8 @@
 import { Component, computed, inject } from '@angular/core';
 import { DashboardStore } from '../core/dashboard.store';
 import { deliveryRate, formatCount, formatRate } from '../core/format';
+import { LoadState } from '../core/load-state';
+import { valueOr } from '../core/resource';
 
 type Dir = 'up' | 'down' | 'flat';
 
@@ -10,7 +12,12 @@ const round1 = (n: number) => Math.round(n * 10) / 10;
 
 @Component({
   selector: 'app-summary-cards',
+  imports: [LoadState],
+  host: { '[class.busy]': 'store.summaryRes.isLoading()', '[attr.aria-busy]': 'store.summaryRes.isLoading()' },
   template: `
+    @if (!store.summaryRes.hasValue()) {
+      <app-load-state class="full" [res]="store.summaryRes" label="summary figures" variant="cards" />
+    }
     @for (c of cards(); track c.channel) {
       <section class="card" [class.wa]="c.channel === 'whatsapp'">
         <header>
@@ -48,6 +55,8 @@ const round1 = (n: number) => Math.round(n * 10) / 10;
     }
   `,
   styles: `
+    .full { grid-column: 1 / -1; }
+    :host(.busy) .card { opacity: .6; transition: opacity .2s; }
     :host { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1.25rem; }
     .card {
       position: relative; overflow: hidden; color: var(--white); padding: 1.4rem 1.5rem 1.3rem;
@@ -83,12 +92,12 @@ const round1 = (n: number) => Math.round(n * 10) / 10;
   `,
 })
 export class SummaryCards {
-  private readonly store = inject(DashboardStore);
+  protected readonly store = inject(DashboardStore);
 
   protected readonly cards = computed(() => {
-    const rows = this.store.summaryRes.value() ?? [];
+    const rows = valueOr(this.store.summaryRes, []);
     const prevWindow = this.store.previous();
-    const prevRows = this.store.previousSummaryRes.value();
+    const prevRows = valueOr(this.store.previousSummaryRes, undefined);
     const curDays = this.store.periodDays();
 
     return rows.map((r) => {
@@ -102,6 +111,8 @@ export class SummaryCards {
 
       if (!prevWindow) {
         compare = { kind: 'note', text: 'No earlier data to compare' };
+      } else if (this.store.previousSummaryRes.error()) {
+        compare = { kind: 'note', text: 'Comparison unavailable right now' };
       } else if (prevRows) {
         const p = prevRows.find((x) => x.channel === r.channel);
         const label = this.store.previousLabel();

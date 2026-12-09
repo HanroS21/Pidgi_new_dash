@@ -1,11 +1,14 @@
-import { Component, computed, effect, inject } from '@angular/core';
+import { Component, ElementRef, computed, effect, inject, untracked } from '@angular/core';
 import { DashboardStore } from '../core/dashboard.store';
 import { addDays, formatLongDay } from '../core/dates';
 import { deliveryRate, formatCount, formatRate } from '../core/format';
+import { LoadState } from '../core/load-state';
+import { valueOr } from '../core/resource';
 
 @Component({
   selector: 'app-day-drawer',
-  host: { '(document:keydown.escape)': 'close()' },
+  imports: [LoadState],
+  host: { '(document:keydown.escape)': 'close()', '(keydown)': 'trapTab($event)' },
   template: `
     @if (store.activeDay(); as day) {
       <div class="scrim" (click)="close()"></div>
@@ -24,8 +27,10 @@ import { deliveryRate, formatCount, formatRate } from '../core/format';
           <button type="button" (click)="store.stepDay(1)" [disabled]="!hasNext()">Next day ›</button>
         </div>
 
-        @if (loading()) {
-          <p class="muted">Loading…</p>
+        @if (problem(); as failed) {
+          <app-load-state [res]="failed" label="this day's figures" />
+        } @else if (loading()) {
+          <p class="muted" role="status">Loading…</p>
         } @else if (totalSent() === 0) {
           <p class="empty">No traffic on this day for this selection.</p>
         } @else {
@@ -129,10 +134,25 @@ import { deliveryRate, formatCount, formatRate } from '../core/format';
 export class DayDrawer {
   protected readonly store = inject(DashboardStore);
 
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private opener: HTMLElement | null = null;
+  private wasOpen = false;
+
   constructor() {
-    // Move focus into the drawer when it opens so keyboard users land on Close.
     effect(() => {
-      if (this.store.activeDay()) queueMicrotask(() => document.getElementById('drawer-close')?.focus());
+      const open = !!this.store.activeDay();
+      untracked(() => {
+        // Remember what had focus (the day that was clicked or entered) and give it back on close.
+        if (open && !this.wasOpen) this.opener = document.activeElement as HTMLElement | null;
+        if (!open && this.wasOpen) {
+          const el = this.opener;
+          this.opener = null;
+          queueMicrotask(() => { if (el?.isConnected) el.focus(); });
+        }
+        this.wasOpen = open;
+      });
+      // Move focus into the drawer when it opens so keyboard users land on Close.
+      if (open) queueMicrotask(() => document.getElementById('drawer-close')?.focus());
     });
   }
 
@@ -158,17 +178,21 @@ export class DayDrawer {
     return !!d && addDays(d, 1) <= this.store.period().to;
   });
 
+  /** The first of the three day requests that failed, if any. */
+  protected readonly problem = computed(() =>
+    [this.store.daySummaryRes, this.store.dayBreakdownRes, this.store.dayFailuresRes].find((r) => r.error()) ?? null,
+  );
+
   protected readonly loading = computed(
-    () => this.store.daySummaryRes.value() === undefined || this.store.dayBreakdownRes.value() === undefined
-      || this.store.dayFailuresRes.value() === undefined,
+    () => !this.store.daySummaryRes.hasValue() || !this.store.dayBreakdownRes.hasValue() || !this.store.dayFailuresRes.hasValue(),
   );
 
   protected readonly totalSent = computed(() =>
-    (this.store.daySummaryRes.value() ?? []).reduce((n, r) => n + r.sent, 0),
+    (valueOr(this.store.daySummaryRes, [])).reduce((n, r) => n + r.sent, 0),
   );
 
   protected readonly summary = computed(() =>
-    (this.store.daySummaryRes.value() ?? []).map((r) => ({
+    (valueOr(this.store.daySummaryRes, [])).map((r) => ({
       channel: r.channel,
       title: r.channel === 'sms' ? 'SMS' : 'WhatsApp',
       sent: formatCount(r.sent),
@@ -178,19 +202,34 @@ export class DayDrawer {
   );
 
   protected readonly tenants = computed(() =>
-    (this.store.dayBreakdownRes.value() ?? []).map((t) => ({
+    (valueOr(this.store.dayBreakdownRes, [])).map((t) => ({
       id: t.id, name: t.name, sms: formatCount(t.smsSent), wa: formatCount(t.whatsappSent),
       rate: formatRate(deliveryRate(t.delivered, t.sent)),
     })),
   );
 
   protected readonly failures = computed(() => {
-    const data = this.store.dayFailuresRes.value() ?? [];
+    const data = valueOr(this.store.dayFailuresRes, []);
     const max = Math.max(1, ...data.map((f) => f.count));
     return data.map((f) => ({ label: f.label, count: formatCount(f.count), width: (f.count / max) * 100 }));
   });
 
   protected readonly topReason = computed(() => this.failures()[0] ?? null);
+
+  /** Keeps Tab and Shift+Tab inside the open drawer, as a modal dialog must. */
+  protected trapTab(e: KeyboardEvent): void {
+    if (e.key !== 'Tab' || !this.store.activeDay()) return;
+    const items = Array.from(
+      this.host.nativeElement.querySelectorAll<HTMLElement>('aside button:not([disabled]), aside [tabindex]:not([tabindex="-1"])'),
+    );
+    if (!items.length) return;
+    const first = items[0];
+    const last = items[items.length - 1];
+    const active = document.activeElement;
+    if (e.shiftKey && active === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && active === last) { e.preventDefault(); first.focus(); }
+    else if (!this.host.nativeElement.querySelector('aside')?.contains(active)) { e.preventDefault(); first.focus(); }
+  }
 
   protected close(): void {
     this.store.selectedDay.set(null);

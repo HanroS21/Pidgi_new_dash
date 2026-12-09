@@ -130,11 +130,25 @@ City Ward Dental, SMS, 17–23 November: sent 221, delivered 208, billed parts 2
 
 The dashboard is done when selecting a partner shows the combined traffic of its tenants under that partner's name, and selecting a tenant shows only that tenant.
 
+## Quick start for a fresh clone
+
+You need Node.js and MySQL running locally. The Angular CLI does not need to be installed globally.
+
+1. Import the database: `cmd /c "mysql -u root -p < pidgi_dashboard.sql"` (see above).
+2. In `pidgi-dashboard/api`, copy `.env.example` to `.env` and fill in `DB_PASSWORD` (your MySQL root password), `DASH_USER`, `DASH_PASSWORD` and `DASH_SECRET`.
+3. Terminal one: `cd pidgi-dashboard/api`, then `npm install`, then `npm start`.
+4. Terminal two: `cd pidgi-dashboard`, then `npm install`, then `npx ng serve`.
+5. Open http://localhost:4200 and sign in with the `DASH_USER` and `DASH_PASSWORD` you chose.
+
+The details are below.
+
 ## Running the app
 
 The Angular app is in `pidgi-dashboard/`. It reads from a small API in `pidgi-dashboard/api/`, which queries MySQL. The dashboard sits behind a login page.
 
 First copy `pidgi-dashboard/api/.env.example` to `pidgi-dashboard/api/.env` and fill in `DB_PASSWORD` (your MySQL root password), `DASH_USER`, `DASH_PASSWORD` and `DASH_SECRET`. The `.env` file is gitignored. You sign in with `DASH_USER` and `DASH_PASSWORD`.
+
+`DASH_SECRET` is required, at least 32 characters, and must stay the same between restarts. It signs the login tokens. The API refuses to start without it, because a secret invented at each start would silently sign everyone out on every restart. Make one with `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`.
 
 ```text
 cd pidgi-dashboard/api
@@ -168,3 +182,42 @@ These sit on top of the six widgets and do not change any of their figures.
 - **Day drill-down.** Click a day on the chart (or focus it and press Enter) to open a panel with that day's channel totals, tenants, top failure reason and failure reasons. It follows the partner, tenant and channel selection. Use the Previous and Next buttons to step through days, and Esc to close.
 - **Export.** CSV buttons on the tenant breakdown and package usage download the current view with the partner, tenant, channel and period written at the top. "Export PDF" opens the browser's print dialog, where you choose Save as PDF. The print layout is always light and hides the controls.
 - **Dark mode.** The sun and moon button switches theme. The first visit follows the system setting, and the choice is remembered.
+- **Furthest over its package.** A read-only chart of the tenant furthest over its package, with the day its running usage first went above the limit. It follows the partner, tenant and period, and like package usage it ignores the channel filter. See the query note below.
+
+### Query note: furthest over its package (`GET /api/overage`)
+
+One query with MySQL 8 window functions:
+
+1. `daily`: one row per tenant per day, with that day's usage counted the way package usage counts it (SMS billed parts for SMS packages, WhatsApp sent for WhatsApp packages).
+2. `running`: adds a running total per tenant, `SUM(used) OVER (PARTITION BY tenant ORDER BY day)`.
+3. `summary`: adds each tenant's final total and the first day its running total was above its limit, `MIN(CASE WHEN cum > limit THEN day END) OVER (PARTITION BY tenant)`.
+4. `ranked`: ranks tenants by how far over they are as a share of their own limit, so a small package 50% over beats a large one 5% over. With nobody over, rank 1 is the closest to its limit and the chart says so.
+
+The crossing day is within the chosen period, because usage is per period everywhere in this dashboard. Run the 1–23 Nov period to see a package over its whole month.
+
+## Failure and validation behaviour
+
+- **The widgets say when something is wrong.** Each widget shows a loading placeholder while it waits. If the API is down it says "Can't reach the server" and offers Try again, and one click retries everything that failed. If the token has expired (a 401) the page stays up, shows a "Your session has expired" bar, and offers Sign in again, which returns to the login page with an explanation.
+- **Bad requests are refused with a 400.** The API checks the partner, tenant, channel and dates before any figures are queried. A channel that is not `sms` or `whatsapp`, a date that is not a real `YYYY-MM-DD` day, `from` after `to`, a repeated or unknown parameter, and a malformed id are refused before MySQL is touched. An unknown partner, or a tenant that belongs to a different partner, costs one lookup and is then refused. Queries are parameterised as well.
+
+## Tests
+
+Both suites lock the README's check figures.
+
+```text
+cd pidgi-dashboard/api
+npm test
+```
+
+The API tests run the real app against the real `pidgi_dashboard` database, so import `pidgi_dashboard.sql` and set `DB_PASSWORD` first. They check every README check figure, including Harbour SMS at 19 048 sent and 96.7%, and City Ward Dental SMS for 17–23 Nov at 221 sent, 208 delivered, 226 billed parts and 94.1%. They also check that a partner equals the sum of its tenants, the 400s, the secret rules and the overage query against an independent calculation.
+
+```text
+cd pidgi-dashboard
+npm test
+```
+
+The Angular tests check what the screen shows for those figures, the number formatting, the loading and error states, and the token handling.
+
+## About the login token
+
+The browser keeps the login token in session storage, so closing the tab signs you out and it lasts at most 8 hours. The trade-off is that any script running on the page can read it. That is why the app uses no `innerHTML` or sanitiser bypass, loads no third-party scripts, and has only Angular and rxjs as runtime dependencies. An `HttpOnly` cookie would hide the token from scripts, but it would then be sent automatically with any request to the API, which brings its own protection to build (SameSite and an anti-forgery token). Moving to cookies is the next step if this goes beyond a demo.

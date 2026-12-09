@@ -2,7 +2,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
-  BreakdownRow, ChannelSummary, DailyPoint, FailureRow, MessageRow, Partner, Tenant, UsageRow,
+  BreakdownRow, ChannelSummary, DailyPoint, FailureRow, MessageRow, Overage, Partner, Tenant, UsageRow,
 } from './models';
 
 export const API = 'http://localhost:3001/api';
@@ -33,6 +33,7 @@ export class ApiService {
 
   daily(f: Filters) { return this.http.get<DailyPoint[]>(`${API}/daily`, { params: this.params(f) }); }
   breakdown(f: Filters) { return this.http.get<BreakdownRow[]>(`${API}/breakdown`, { params: this.params(f) }); }
+  overage(f: Filters) { return this.http.get<Overage>(`${API}/overage`, { params: this.params(f) }); }
   usage(f: Filters) { return this.http.get<UsageRow[]>(`${API}/usage`, { params: this.params(f) }); }
   failures(f: Filters) { return this.http.get<FailureRow[]>(`${API}/failures`, { params: this.params(f) }); }
   messages(f: Filters) { return this.http.get<MessageRow[]>(`${API}/messages`, { params: this.params(f) }); }
